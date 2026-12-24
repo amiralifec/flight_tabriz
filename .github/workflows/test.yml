@@ -1,0 +1,11 @@
+name: Test connection
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check sites
+        run: |
+          for u in https://www.alibaba.ir https://www.flytoday.ir https://www.safarmarket.com https://www.mrbilit.com https://www.snapptrip.com; do
+            echo "$u -> $(curl -s -o /dev/null -m 20 -w '%{http_code}' -A 'Mozilla/5.0' $u)"
+          done
