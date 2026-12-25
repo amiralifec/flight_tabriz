@@ -1,0 +1,16 @@
+name: Test 4
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reach API hosts
+        run: |
+          for u in https://flight.atighgasht.com https://masir.mrbilit.com https://mrbilit.com; do
+            echo "$u -> $(curl -s -o /dev/null -m 20 -w '%{http_code}' -A 'Mozilla/5.0' $u)"
+          done
+      - name: Read mrbilit-mcp source
+        run: |
+          pip download mrbilit-mcp --no-deps -d pkg -q
+          cd pkg && (unzip -q *.whl 2>/dev/null || tar xzf *.tar.gz)
+          grep -rn "atighgasht" --include=*.py . | head -30
