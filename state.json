@@ -1,6 +1,6 @@
 {
- "offset": 677957016,
- "threshold": 20000000,
+ "offset": 677957017,
+ "threshold": 5000000,
  "watches": [
   {
    "o": "SYZ",
