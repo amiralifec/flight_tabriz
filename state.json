@@ -1,7 +1,14 @@
 {
- "offset": 677957013,
+ "offset": 677957014,
  "threshold": 5000000,
- "watches": [],
+ "watches": [
+  {
+   "o": "SYZ",
+   "d": "TBZ",
+   "start": "2026-12-26",
+   "end": "2027-01-01"
+  }
+ ],
  "notified": {},
  "fail": 0,
  "chat_id": 5243932126
