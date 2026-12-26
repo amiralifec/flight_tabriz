@@ -64,7 +64,9 @@ def jd(iso):
     d = dt.date.fromisoformat(iso)
     return jdatetime.date.fromgregorian(date=d).strftime("%Y/%m/%d")
 
-
+def link(o, d, iso):
+    j = jdatetime.date.fromgregorian(date=dt.date.fromisoformat(iso))
+    return "https://mrbilit.com/flights/{}-{}?departureDate={}".format(o, d, j.strftime("%Y-%m-%d"))
 def to_greg(day, month_name, min_date):
     m = MONTHS.get(month_name)
     if not m:
@@ -226,10 +228,11 @@ async def main():
                     old = st["notified"].get(key)
                     if old is None or price < old:
                         st["notified"][key] = price
-                        send(st["chat_id"],
-                             "✈️ بلیط ارزان!\n{} ← {}\n📅 {} ({})\n💰 {:,} تومان\n🛫 ایرلاین: {}\n\n"
-                             "این کمترین قیمت ذخیره‌شده‌ی اون روزه؛ سریع تو مستربلیط چک کن."
-                             .format(NAMES[w["o"]], NAMES[w["d"]], jd(date), date, price, airline))
+                                                send(st["chat_id"],
+                             "✈️ بلیط ارزان!\n{} ← {}\n📅 {} ({})\n💰 {:,} تومان\n🛫 ایرلاین: {}\n🔗 {}\n\n"
+                             "منبع: مستربلیط. قبل از خرید قیمت رو توی صفحه تأیید کن."
+                             .format(NAMES[w["o"]], NAMES[w["d"]], jd(date), date, price, airline,
+                                     link(w["o"], w["d"], date)))
             if ok == 0:
                 st["fail"] += 1
                 if st["fail"] == 3:
