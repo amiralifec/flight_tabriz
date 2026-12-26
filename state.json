@@ -1,7 +1,8 @@
 {
- "offset": 677957011,
+ "offset": 677957013,
  "threshold": 5000000,
  "watches": [],
  "notified": {},
- "fail": 0
+ "fail": 0,
+ "chat_id": 5243932126
 }
