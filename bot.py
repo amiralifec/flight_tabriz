@@ -19,8 +19,10 @@ HELP = (
     "سلام! من قیمت بلیط رو چک می‌کنم و اگه زیر سقف قیمت بود خبر می‌دم.\n\n"
     "نمونه دستورها:\n"
     "• شیراز تبریز این هفته\n"
-    "• عسلویه تبریز از 25 تا 30 آذر\n"
-    "• تبریز شیراز 28 آذر\n"
+    "• عسلویه تبریز از 25 تا 30 دی\n"
+    "• تبریز شیراز 28 دی\n"
+    "• جنوب تبریز این هفته  (شیراز و عسلویه، هر دو)\n"
+    "• تبریز جنوب این هفته  (برگشت از تبریز به هر دو)\n"
     "• سقف 5  (یعنی ۵ میلیون تومان)\n"
     "• قیمت  (ارزان‌ترین الان)\n"
     "• وضعیت\n"
@@ -85,11 +87,15 @@ def to_greg(day, month_name, min_date):
     return None
 
 
-def parse_cities(t):
+def parse_routes(t):
+    if "جنوب" in t and "تبریز" in t:
+        if t.find("جنوب") < t.find("تبریز"):
+            return [("SYZ", "TBZ"), ("PGU", "TBZ")]
+        return [("TBZ", "SYZ"), ("TBZ", "PGU")]
     pos = sorted((t.find(n), n) for n in CITIES if n in t)
     if len(pos) != 2:
         return None
-    return CITIES[pos[0][1]], CITIES[pos[1][1]]
+    return [(CITIES[pos[0][1]], CITIES[pos[1][1]])]
 
 
 def parse_dates(t):
@@ -173,17 +179,18 @@ async def handle(st, t):
         return await prices_now(st)
     if t.startswith("/start") or "راهنما" in t:
         return HELP
-    cities = parse_cities(t)
-    if not cities:
-        return "مسیر رو نفهمیدم. فقط دو شهر بنویس (شیراز، تبریز، عسلویه).\n\n" + HELP
+    routes = parse_routes(t)
+    if not routes:
+        return "مسیر رو نفهمیدم. دو شهر بنویس (شیراز، تبریز، عسلویه) یا «جنوب تبریز».\n\n" + HELP
     dates = parse_dates(t)
     if not dates:
-        return "تاریخ رو نفهمیدم. مثال: این هفته / 25 تا 30 آذر / 28 آذر"
+        return "تاریخ رو نفهمیدم. مثال: این هفته / 25 تا 30 دی / 28 دی"
     s, e = dates
     if (e - s).days > 30 or e < s:
         return "بازه‌ی تاریخ باید حداکثر ۳۰ روز باشه."
-    st["watches"] = [w for w in st["watches"] if (w["o"], w["d"]) != cities]
-    st["watches"].append({"o": cities[0], "d": cities[1], "start": s.isoformat(), "end": e.isoformat()})
+    for r in routes:
+        st["watches"] = [w for w in st["watches"] if (w["o"], w["d"]) != r]
+        st["watches"].append({"o": r[0], "d": r[1], "start": s.isoformat(), "end": e.isoformat()})
     return "✅ فعال شد.\n\n" + status(st)
 
 
