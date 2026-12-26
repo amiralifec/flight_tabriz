@@ -1,0 +1,41 @@
+name: Test 7
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install
+        run: pip install mrbilit-mcp -q
+      - name: Prices
+        run: |
+          python3 - <<'EOF'
+          import asyncio, json
+          from mrbilit_mcp.http import fetch, FLIGHT
+
+          async def main():
+              for o, d in [("SYZ","TBZ"), ("PGU","TBZ")]:
+                  try:
+                      rows = await fetch(FLIGHT + "/api/Flights/MinPrices", method="POST", json={
+                          "AdultCount": 1, "ChildCount": 0, "InfantCount": 0,
+                          "Origin": o, "Destination": d,
+                          "StartDate": "2026-12-27T00:00:00", "EndDate": "2027-01-02T00:00:00"})
+                      print(o, d, "rows:", len(rows or []))
+                      for r in (rows or []):
+                          print("  ", (r.get("Date") or "")[:10], (r.get("TotalFare") or 0)//10, "toman", r.get("AirlineCode"))
+                  except Exception as e:
+                      print("ERROR", o, d, repr(e)[:300])
+              try:
+                  res = await fetch(FLIGHT + "/api/Flights", method="POST", json={
+                      "AdultCount": 1, "ChildCount": 0, "InfantCount": 0,
+                      "CabinClass": "All", "Baggage": True, "IncludeFlightsWithHigherCapacity": False,
+                      "Routes": [{"OriginCode": "SYZ", "DestinationCode": "TBZ", "DepartureDate": "2026-12-30"}]})
+                  print("SEARCH keys:", list(res.keys()) if isinstance(res, dict) else type(res))
+                  print(json.dumps(res, ensure_ascii=False)[:700])
+              except Exception as e:
+                  print("SEARCH ERROR", repr(e)[:300])
+
+          asyncio.run(main())
+          EOF
