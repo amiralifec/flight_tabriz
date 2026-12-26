@@ -64,9 +64,12 @@ def jd(iso):
     d = dt.date.fromisoformat(iso)
     return jdatetime.date.fromgregorian(date=d).strftime("%Y/%m/%d")
 
+
 def link(o, d, iso):
     j = jdatetime.date.fromgregorian(date=dt.date.fromisoformat(iso))
     return "https://mrbilit.com/flights/{}-{}?departureDate={}".format(o, d, j.strftime("%Y-%m-%d"))
+
+
 def to_greg(day, month_name, min_date):
     m = MONTHS.get(month_name)
     if not m:
@@ -149,8 +152,9 @@ async def prices_now(st):
             out.append(name + ": قیمتی پیدا نشد")
             continue
         best = min(rows, key=lambda r: r[1])
-        out.append("{}: ارزان‌ترین {} با {:,} تومان ({})".format(name, jd(best[0]), best[1], best[2]))
-    return "\n".join(out)
+        out.append("{}: ارزان‌ترین {} با {:,} تومان ({})\n{}".format(
+            name, jd(best[0]), best[1], best[2], link(w["o"], w["d"], best[0])))
+    return "\n\n".join(out)
 
 
 async def handle(st, t):
@@ -228,7 +232,7 @@ async def main():
                     old = st["notified"].get(key)
                     if old is None or price < old:
                         st["notified"][key] = price
-                                                send(st["chat_id"],
+                        send(st["chat_id"],
                              "✈️ بلیط ارزان!\n{} ← {}\n📅 {} ({})\n💰 {:,} تومان\n🛫 ایرلاین: {}\n🔗 {}\n\n"
                              "منبع: مستربلیط. قبل از خرید قیمت رو توی صفحه تأیید کن."
                              .format(NAMES[w["o"]], NAMES[w["d"]], jd(date), date, price, airline,
