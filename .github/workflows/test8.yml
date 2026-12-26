@@ -1,0 +1,30 @@
+name: Test 8
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install mrbilit-mcp -q
+      - name: Live search format
+        run: |
+          python3 - <<'EOF'
+          import asyncio, json
+          from mrbilit_mcp.http import fetch, FLIGHT
+
+          async def main():
+              res = await fetch(FLIGHT + "/api/Flights", method="POST", json={
+                  "AdultCount": 1, "ChildCount": 0, "InfantCount": 0,
+                  "CabinClass": "All", "Baggage": True, "IncludeFlightsWithHigherCapacity": False,
+                  "Routes": [{"OriginCode": "SYZ", "DestinationCode": "TBZ", "DepartureDate": "2026-12-30"}]})
+              fl = res.get("Flights") or []
+              print("count:", len(fl))
+              f = fl[0]
+              print("FLIGHT KEYS:", list(f.keys()))
+              p = (f.get("Prices") or [None])[0]
+              print("PRICE:", json.dumps(p, ensure_ascii=False)[:900])
+
+          asyncio.run(main())
+          EOF
