@@ -1,4 +1,4 @@
-import asyncio, json, os, re, urllib.parse, urllib.request
+import asyncio, csv, json, os, re, urllib.parse, urllib.request
 import datetime as dt
 from zoneinfo import ZoneInfo
 import jdatetime
@@ -7,7 +7,12 @@ from mrbilit_mcp.http import fetch, FLIGHT
 TOKEN = os.environ["TELEGRAM_TOKEN"]
 API = "https://api.telegram.org/bot" + TOKEN
 STATE_FILE = "state.json"
-TODAY = dt.datetime.now(ZoneInfo("Asia/Tehran")).date()
+HIST_FILE = "history.csv"
+NOW = dt.datetime.now(ZoneInfo("Asia/Tehran"))
+TODAY = NOW.date()
+
+DROP_PERCENT = 0.20
+DROP_MIN = 500_000
 
 CITIES = {"شیراز": "SYZ", "تبریز": "TBZ", "عسلویه": "PGU"}
 NAMES = {v: k for k, v in CITIES.items()}
@@ -25,6 +30,7 @@ HELP = (
     "• تبریز جنوب این هفته  (برگشت از تبریز به هر دو)\n"
     "• سقف 5  (یعنی ۵ میلیون تومان)\n"
     "• قیمت  (ارزان‌ترین الان)\n"
+    "• تاریخچه  (کمترین قیمت‌های ثبت‌شده)\n"
     "• وضعیت\n"
     "• توقف\n\n"
     "هر ۳۰ دقیقه چک می‌کنم، پس جواب دستورها ممکنه تا نیم‌ساعت دیر برسه."
@@ -42,6 +48,46 @@ def load():
 def save(st):
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(st, f, ensure_ascii=False, indent=1)
+
+
+def init_hist():
+    if not os.path.exists(HIST_FILE):
+        with open(HIST_FILE, "w", encoding="utf-8", newline="") as f:
+            csv.writer(f).writerow(["time", "o", "d", "date", "price", "airline"])
+
+
+def log_hist(o, d, date, price, airline):
+    with open(HIST_FILE, "a", encoding="utf-8", newline="") as f:
+        csv.writer(f).writerow([NOW.strftime("%Y-%m-%d %H:%M"), o, d, date, price, airline])
+
+
+def history_summary():
+    try:
+        with open(HIST_FILE, encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+    except Exception:
+        rows = []
+    if not rows:
+        return "هنوز تاریخچه‌ای ثبت نشده."
+    best = {}
+    for r in rows:
+        try:
+            k = (r["o"], r["d"])
+            p = int(r["price"])
+        except Exception:
+            continue
+        if k not in best or p < best[k][0]:
+            best[k] = (p, r)
+    out = ["تعداد ثبت‌ها: {}".format(len(rows))]
+    for (o, d), (p, r) in best.items():
+        try:
+            left = (dt.date.fromisoformat(r["date"]) - dt.date.fromisoformat(r["time"][:10])).days
+            extra = "، {} روز مونده به پرواز".format(left)
+        except Exception:
+            extra = ""
+        out.append("• {} ← {}: کمترین {:,} تومان برای {} ({}{})".format(
+            NAMES.get(o, o), NAMES.get(d, d), p, jd(r["date"]), r["airline"], extra))
+    return "\n".join(out)
 
 
 def tg(method, **params):
@@ -133,6 +179,38 @@ async def minprices(w):
     return out
 
 
+async def live_info(o, d, date):
+    """جستجوی زنده: ارزان‌ترین قیمت، تعداد صندلی و ساعت پرواز. اگه نشد None."""
+    try:
+        res = await fetch(FLIGHT + "/api/Flights", method="POST", json={
+            "AdultCount": 1, "ChildCount": 0, "InfantCount": 0,
+            "CabinClass": "All", "Baggage": True, "IncludeFlightsWithHigherCapacity": False,
+            "Routes": [{"OriginCode": o, "DestinationCode": d, "DepartureDate": date}]})
+        best = None
+        for f in (res.get("Flights") or []):
+            for p in (f.get("Prices") or []):
+                fare = None
+                for x in (p.get("PassengerFares") or []):
+                    if x.get("PaxType") == "ADL" and x.get("TotalFare"):
+                        fare = int(x["TotalFare"]) // 10
+                if fare is None:
+                    continue
+                if best is None or fare < best["price"]:
+                    best = {"price": fare, "seats": p.get("Capacity"), "time": None}
+                    try:
+                        seg = (f.get("Segments") or [{}])[0]
+                        for k, v in seg.items():
+                            if "departure" in k.lower() and isinstance(v, str) and "T" in v:
+                                best["time"] = v[11:16]
+                                break
+                    except Exception:
+                        pass
+        return best
+    except Exception as e:
+        print("LIVE ERR", repr(e)[:200])
+        return None
+
+
 def status(st):
     lines = ["سقف قیمت: {:,} تومان".format(st["threshold"])]
     if not st["watches"]:
@@ -175,6 +253,8 @@ async def handle(st, t):
         return "همه‌ی جستجوها متوقف شد."
     if "وضعیت" in t:
         return status(st)
+    if "تاریخچه" in t:
+        return history_summary()
     if "قیمت" in t:
         return await prices_now(st)
     if t.startswith("/start") or "راهنما" in t:
@@ -200,7 +280,9 @@ async def main():
     st.setdefault("threshold", 5_000_000)
     st.setdefault("watches", [])
     st.setdefault("notified", {})
+    st.setdefault("last", {})
     st.setdefault("fail", 0)
+    init_hist()
     try:
         upd = tg("getUpdates", offset=st["offset"], timeout=0).get("result", [])
         for u in upd:
@@ -221,37 +303,4 @@ async def main():
 
         today = TODAY.isoformat()
         st["watches"] = [w for w in st["watches"] if w["end"] >= today]
-        st["notified"] = {k: v for k, v in st["notified"].items() if k[-10:] >= today}
-
-        if st["watches"] and st.get("chat_id"):
-            ok = 0
-            for w in st["watches"]:
-                try:
-                    rows = await minprices(w)
-                except Exception as e:
-                    print("ERR", w, repr(e)[:200])
-                    continue
-                ok += 1
-                for date, price, airline in rows:
-                    if price >= st["threshold"]:
-                        continue
-                    key = "{}-{}-{}".format(w["o"], w["d"], date)
-                    old = st["notified"].get(key)
-                    if old is None or price < old:
-                        st["notified"][key] = price
-                        send(st["chat_id"],
-                             "✈️ بلیط ارزان!\n{} ← {}\n📅 {} ({})\n💰 {:,} تومان\n🛫 ایرلاین: {}\n🔗 {}\n\n"
-                             "منبع: مستربلیط. قبل از خرید قیمت رو توی صفحه تأیید کن."
-                             .format(NAMES[w["o"]], NAMES[w["d"]], jd(date), date, price, airline,
-                                     link(w["o"], w["d"], date)))
-            if ok == 0:
-                st["fail"] += 1
-                if st["fail"] == 3:
-                    send(st["chat_id"], "⚠️ سه بار پشت‌سرهم نتونستم قیمت بگیرم. ممکنه سایت تغییر کرده باشه.")
-            else:
-                st["fail"] = 0
-    finally:
-        save(st)
-
-
-asyncio.run(main())
+        st["notified"] = {k: v for k, v in st["notified"].items() if k[-10:] >=
