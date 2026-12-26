@@ -1,0 +1,16 @@
+name: Test 6
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show request format
+        run: |
+          pip download mrbilit-mcp --no-deps -d pkg -q
+          cd pkg && (unzip -q *.whl 2>/dev/null || tar xzf *.tar.gz)
+          echo "=== MinPrices ==="
+          sed -n '95,135p' mrbilit_mcp/flights.py
+          echo "=== Search ==="
+          sed -n '180,202p' mrbilit_mcp/flights.py
+          echo "=== Headers ==="
+          grep -n -i "header\|user-agent\|token" mrbilit_mcp/http.py | head -20
