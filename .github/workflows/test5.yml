@@ -1,0 +1,13 @@
+name: Test 5
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find flight search code
+        run: |
+          pip download mrbilit-mcp --no-deps -d pkg -q
+          cd pkg && (unzip -q *.whl 2>/dev/null || tar xzf *.tar.gz)
+          ls mrbilit_mcp
+          echo ---------
+          grep -rn "flight" --include=*.py -i mrbilit_mcp | grep -i "api\|/v\|post\|get(" | head -40
