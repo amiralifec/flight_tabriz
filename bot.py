@@ -180,7 +180,6 @@ async def minprices(w):
 
 
 async def live_info(o, d, date):
-    """جستجوی زنده: ارزان‌ترین قیمت، تعداد صندلی و ساعت پرواز. اگه نشد None."""
     try:
         res = await fetch(FLIGHT + "/api/Flights", method="POST", json={
             "AdultCount": 1, "ChildCount": 0, "InfantCount": 0,
@@ -303,4 +302,58 @@ async def main():
 
         today = TODAY.isoformat()
         st["watches"] = [w for w in st["watches"] if w["end"] >= today]
-        st["notified"] = {k: v for k, v in st["notified"].items() if k[-10:] >=
+        st["notified"] = {k: v for k, v in st["notified"].items() if k[-10:] >= today}
+        st["last"] = {k: v for k, v in st["last"].items() if k[-10:] >= today}
+
+        if st["watches"] and st.get("chat_id"):
+            ok = 0
+            for w in st["watches"]:
+                try:
+                    rows = await minprices(w)
+                except Exception as e:
+                    print("ERR", w, repr(e)[:200])
+                    continue
+                ok += 1
+                for date, price, airline in rows:
+                    key = "{}-{}-{}".format(w["o"], w["d"], date)
+                    prev = st["last"].get(key)
+                    st["last"][key] = price
+                    if prev != price:
+                        log_hist(w["o"], w["d"], date, price, airline)
+
+                    if price < st["threshold"]:
+                        old = st["notified"].get(key)
+                        if old is None or price < old:
+                            info = await live_info(w["o"], w["d"], date)
+                            if info and info["price"] >= st["threshold"]:
+                                continue
+                            extra = ""
+                            shown = price
+                            if info:
+                                shown = info["price"]
+                                if info.get("seats") is not None:
+                                    extra += "💺 صندلی باقی‌مونده: {}\n".format(info["seats"])
+                                if info.get("time"):
+                                    extra += "🕒 ساعت پرواز: {}\n".format(info["time"])
+                            st["notified"][key] = price
+                            send(st["chat_id"],
+                                 "✈️ بلیط ارزان!\n{} ← {}\n📅 {} ({})\n💰 {:,} تومان\n🛫 ایرلاین: {}\n{}🔗 {}\n\n"
+                                 "منبع: مستربلیط. قبل از خرید قیمت رو توی صفحه تأیید کن."
+                                 .format(NAMES[w["o"]], NAMES[w["d"]], jd(date), date, shown, airline, extra,
+                                         link(w["o"], w["d"], date)))
+                    elif prev and price < prev * (1 - DROP_PERCENT) and prev - price >= DROP_MIN:
+                        send(st["chat_id"],
+                             "📉 افت قیمت!\n{} ← {}\n📅 {} ({})\n💰 {:,} تومان (قبلاً {:,})\n🛫 ایرلاین: {}\n🔗 {}"
+                             .format(NAMES[w["o"]], NAMES[w["d"]], jd(date), date, price, prev, airline,
+                                     link(w["o"], w["d"], date)))
+            if ok == 0:
+                st["fail"] += 1
+                if st["fail"] == 3:
+                    send(st["chat_id"], "⚠️ سه بار پشت‌سرهم نتونستم قیمت بگیرم. ممکنه سایت تغییر کرده باشه.")
+            else:
+                st["fail"] = 0
+    finally:
+        save(st)
+
+
+asyncio.run(main())
