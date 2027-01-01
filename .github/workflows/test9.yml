@@ -1,0 +1,52 @@
+name: Test 9
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install mrbilit-mcp -q
+      - name: Mrbilit flight structure
+        run: |
+          python3 - <<'EOF'
+          import asyncio, json
+          from mrbilit_mcp.http import fetch, FLIGHT
+
+          async def main():
+              res = await fetch(FLIGHT + "/api/Flights", method="POST", json={
+                  "AdultCount": 1, "ChildCount": 0, "InfantCount": 0,
+                  "CabinClass": "All", "Baggage": True, "IncludeFlightsWithHigherCapacity": False,
+                  "Routes": [{"OriginCode": "SYZ", "DestinationCode": "TBZ", "DepartureDate": "2027-01-06"}]})
+              f = res["Flights"][0]
+              seg = f["Segments"][0]
+              print("SEG KEYS:", list(seg.keys()))
+              print("SEG:", json.dumps(seg, ensure_ascii=False)[:1100])
+              legs = seg.get("Legs") or []
+              if legs:
+                  print("LEG KEYS:", list(legs[0].keys()))
+
+          asyncio.run(main())
+          EOF
+      - name: Alibaba try
+        run: |
+          python3 - <<'EOF'
+          import asyncio, json
+          from mrbilit_mcp.http import fetch
+
+          H = {"ab-channel": "WEB-NEW,PRODUCTION,CSR,www.alibaba.ir,N,Chrome,120.0.0.0,N,N,Windows",
+               "Referer": "https://www.alibaba.ir/"}
+          URL = "https://ws.alibaba.ir/api/v1/flights/domestic/available"
+
+          async def main():
+              try:
+                  r = await fetch(URL, method="POST", headers=H, json={
+                      "origin": "SYZ", "destination": "TBZ", "departureDate": "2027-01-06",
+                      "adult": 1, "child": 0, "infant": 0})
+                  print("OK:", json.dumps(r, ensure_ascii=False)[:900])
+              except Exception as e:
+                  print("ERROR:", repr(e)[:900])
+
+          asyncio.run(main())
+          EOF
